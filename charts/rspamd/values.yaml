@@ -146,6 +146,27 @@ rspamd:
     - mydomain.com
   # Score for an empty Subject (not applied to list command addresses).
   empty_subject_score: 4.0
+  # List-spray detection (ratelimit.conf + LIST_SPRAY composite). score 0.0 is
+  # shadow mode: the composite shows up in the logs but changes no verdict.
+  list_spray:
+    score: 0.0
+    sender:      # per envelope sender: 5 messages, then 2 an hour
+      burst: 5
+      rate: "2 / 1h"
+    sender_day:  # per envelope sender: 10 messages, then 4 a day
+      burst: 10
+      rate: "4 / 1d"
+    ip:          # per client IP: 10 messages, then 4 an hour
+      burst: 10
+      rate: "4 / 1h"
+    # Never counted: our own relays.
+    whitelist_ip:
+      - 166.84.7.34                          # relay01.ietf.org
+      - 2602:f977:800:0:e276:63ff:fe66:3400  # relay01.ietf.org
+      - 57.151.33.7                          # hermes egress (our own mail rescanned)
+      - 2603:1030:20c:f::a71                 # hermes egress (our own mail rescanned)
+      - 166.84.6.31                          # mail2.ietf.org
+      - 2602:f977:800:f7f6::1                # mail2.ietf.org
   # Learn inbound spam scoring at least min_score (fuzzy matches not counted) into the
   # local fuzzy storage under its own flag; later copies of the campaign get FUZZY_AUTO.
   fuzzy_autolearn:

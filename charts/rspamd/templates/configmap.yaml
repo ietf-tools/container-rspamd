@@ -47,7 +47,8 @@ data:
       rcpt = "/-bounces([+=@])/i";
       apply {
         # skip Bayes for these messages: no BAYES_* scoring, no autolearn
-        symbols_disabled = ["BAYES_SPAM", "BAYES_HAM"];
+        # LIST_SPRAY: a burst of DSNs is not a spray
+        symbols_disabled = ["BAYES_SPAM", "BAYES_HAM", "LIST_SPRAY"];
         flags = ["no_stat"];
       }
     }
@@ -68,7 +69,7 @@ data:
       priority = medium;
       authenticated = yes;
       apply {
-        symbols_disabled = ["BAYES_SPAM", "BAYES_HAM"];
+        symbols_disabled = ["BAYES_SPAM", "BAYES_HAM", "LIST_SPRAY"];
         flags = ["no_stat"];
       }
     }
@@ -254,6 +255,52 @@ data:
     ];
   neural.conf: |
     enabled = false;
+  ratelimit.conf: |
+    # List-spray detection. Each bucket counts messages (not recipients) per key
+    # and, when it overflows, inserts a symbol instead of soft-rejecting. The
+    # symbols weigh 0; LIST_SPRAY in composites.conf scores them, and only
+    # together with a strong spam signal. Rejected messages count too, so a run
+    # fills its bucket while its first copies are being rejected.
+    whitelisted_ip = [
+{{- range .Values.rspamd.list_spray.whitelist_ip }}
+      "{{ . }}",
+{{- end }}
+    ];
+    rates {
+      # Fast runs: one sender, one message per list address.
+      spray_sender {
+        selector = "from:addr.lower";
+        bucket = {
+          burst = {{ .Values.rspamd.list_spray.sender.burst }};
+          rate = "{{ .Values.rspamd.list_spray.sender.rate }}";
+          symbol = "SPRAY_SENDER";
+          skip_soft_reject = true;
+          skip_recipients = true;
+        }
+      }
+      # Slow runs (e.g. one message an hour for a day).
+      spray_sender_day {
+        selector = "from:addr.lower";
+        bucket = {
+          burst = {{ .Values.rspamd.list_spray.sender_day.burst }};
+          rate = "{{ .Values.rspamd.list_spray.sender_day.rate }}";
+          symbol = "SPRAY_SENDER_DAY";
+          skip_soft_reject = true;
+          skip_recipients = true;
+        }
+      }
+      # Senders that change the envelope address per message (VERP-style runs).
+      spray_ip {
+        selector = "ip";
+        bucket = {
+          burst = {{ .Values.rspamd.list_spray.ip.burst }};
+          rate = "{{ .Values.rspamd.list_spray.ip.rate }}";
+          symbol = "SPRAY_IP";
+          skip_soft_reject = true;
+          skip_recipients = true;
+        }
+      }
+    }
   multimap.conf: |
     IP_WHITELIST {
         type = "ip";
@@ -359,6 +406,16 @@ data:
       policy = "remove_weight";
       description = "FUZZY_AUTO weight removed on a bounce";
     }
+    # List spray: a sender or IP over a ratelimit bucket (ratelimit.conf) plus a
+    # strong spam signal. The bucket symbols alone would hit busy list
+    # participants, so they only score here. Disabled for list_bounces and
+    # authenticated submissions in settings.conf.
+    LIST_SPRAY {
+      expression = "(SPRAY_SENDER | SPRAY_SENDER_DAY | SPRAY_IP) & (JEV_SPAM | JEV_PHISHING | DBL_SPAM | URIBL_BLACK | RBL_SPAMHAUS_CSS | ABUSE_SURBL | MSBL_EBL | FUZZY_AUTO | FUZZY_DENIED) & !JEV_HAM & !BAYES_HAM & !BOUNCE";
+      score = {{ .Values.rspamd.list_spray.score }};
+      policy = "leave";
+      description = "List spray: rate-limited sender or IP with a spam signal";
+    }
     # Weights previously set in the web UI (rspamd_dynamic) for stock composites.
     FREEMAIL_REPLYTO_NEQ_FROM { score = 3.0; }
     BAD_REP_POLICIES { score = 3.0; }
@@ -433,6 +490,14 @@ data:
     group "mx" {
       symbols {
         "MX_INVALID" { weight = 0.5; }
+      }
+    }
+    group "ratelimit" {
+      symbols {
+        # Scored only through the LIST_SPRAY composite.
+        "SPRAY_SENDER"     { weight = 0.0; description = "Envelope sender over the list-spray rate"; }
+        "SPRAY_SENDER_DAY" { weight = 0.0; description = "Envelope sender over the daily list-spray rate"; }
+        "SPRAY_IP"         { weight = 0.0; description = "Client IP over the list-spray rate"; }
       }
     }
 {{- if .Values.rspamd.jevEnabled }}
