@@ -452,6 +452,19 @@ data:
     FREEMAIL_REPLYTO_NEQ_FROM { score = 3.0; }
     BAD_REP_POLICIES { score = 3.0; }
     SUSPICIOUS_URL_IN_SUSPICIOUS_MESSAGE { score = 5.0; }
+{{- if .Values.rspamd.jevEnabled }}
+    # BAD_REP_POLICIES at 3.0 stops spam sent through authenticated services
+    # (SES, Mailchimp), but also pushes real transactional mail (PayPal, Square,
+    # Zoom) towards add header or reject. When JEV says ham, take most of it
+    # back. policy "leave" keeps both symbols and their weights: the default
+    # (remove_all) would also delete JEV_HAM and BAD_REP_POLICIES.
+    BAD_REP_POLICIES_JEV_HAM {
+      expression = "BAD_REP_POLICIES & JEV_HAM";
+      score = {{ .Values.rspamd.bad_rep_jev_ham_score }};
+      policy = "leave";
+      description = "BAD_REP_POLICIES on mail JEV calls ham";
+    }
+{{- end }}
   groups.conf: |
     # Symbol weights. These used to be set in the controller web UI, which
     # saves them to /var/lib/rspamd/rspamd_dynamic (not in git, and higher

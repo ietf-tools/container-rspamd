@@ -146,6 +146,10 @@ rspamd:
     - mydomain.com
   # Score for an empty Subject (not applied to list command addresses).
   empty_subject_score: 4.0
+  # Added to BAD_REP_POLICIES (3.0) when JEV says ham, so authenticated mail
+  # that JEV calls ham scores the stock 0.1 instead. 0.0 turns it off.
+  # Only rendered when jevEnabled.
+  bad_rep_jev_ham_score: -2.9
   # List-spray detection (ratelimit.conf + LIST_SPRAY composite). score 0.0 is
   # shadow mode: the composite shows up in the logs but changes no verdict.
   list_spray:
