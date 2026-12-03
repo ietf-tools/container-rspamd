@@ -300,6 +300,30 @@ data:
           skip_recipients = true;
         }
       }
+      # Join floods: bots subscribing batches of throwaway addresses by email
+      # (e.g. 41 Yahoo accounts to i-d-announce-join@ in 30 minutes). Real email
+      # joins are rare: at most 4 an hour on any list in Nov 2026. The keys only
+      # exist for -join/-subscribe recipients, so other mail never counts.
+      join_list {
+        selector = "rcpts:addr.lower.regexp('^[^@]+-(?:join|subscribe)@[^@]+$').first";
+        bucket = {
+          burst = {{ .Values.rspamd.join_flood.list.burst }};
+          rate = "{{ .Values.rspamd.join_flood.list.rate }}";
+          symbol = "JOIN_FLOOD_LIST";
+          skip_soft_reject = true;
+          skip_recipients = true;
+        }
+      }
+      join_list_domain {
+        selector = "rcpts:addr.lower.regexp('^[^@]+-(?:join|subscribe)@[^@]+$').first;from:domain.lower";
+        bucket = {
+          burst = {{ .Values.rspamd.join_flood.list_domain.burst }};
+          rate = "{{ .Values.rspamd.join_flood.list_domain.rate }}";
+          symbol = "JOIN_FLOOD_DOMAIN";
+          skip_soft_reject = true;
+          skip_recipients = true;
+        }
+      }
     }
   multimap.conf: |
     IP_WHITELIST {
@@ -370,6 +394,14 @@ data:
         expression = "R_SPF_SOFTFAIL & SPF_STRICT_DOMAIN";
         message = "SPF softfail not accepted for this sender domain";
       }
+{{- if .Values.rspamd.join_flood.action }}
+      # Too many email joins to one list (ratelimit.conf join_* buckets).
+      JOIN_FLOOD {
+        action = "{{ .Values.rspamd.join_flood.action }}";
+        expression = "JOIN_FLOOD_LIST | JOIN_FLOOD_DOMAIN";
+        message = "{{ .Values.rspamd.join_flood.message }}";
+      }
+{{- end }}
     }
   composites.conf: |
     # The web UI had EMPTY_SUBJECT and this composite at +20, which rejected
@@ -498,6 +530,9 @@ data:
         "SPRAY_SENDER"     { weight = 0.0; description = "Envelope sender over the list-spray rate"; }
         "SPRAY_SENDER_DAY" { weight = 0.0; description = "Envelope sender over the daily list-spray rate"; }
         "SPRAY_IP"         { weight = 0.0; description = "Client IP over the list-spray rate"; }
+        # Acted on only by the JOIN_FLOOD rule in force_actions.conf.
+        "JOIN_FLOOD_LIST"   { weight = 0.0; description = "Too many email joins to this list"; }
+        "JOIN_FLOOD_DOMAIN" { weight = 0.0; description = "Too many email joins to this list from this sender domain"; }
       }
     }
 {{- if .Values.rspamd.jevEnabled }}

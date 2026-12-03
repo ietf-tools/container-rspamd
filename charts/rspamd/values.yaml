@@ -159,7 +159,7 @@ rspamd:
     ip:          # per client IP: 10 messages, then 4 an hour
       burst: 10
       rate: "4 / 1h"
-    # Never counted: our own relays.
+    # Never counted (applies to every ratelimit bucket, join_flood too): our own relays.
     whitelist_ip:
       - 166.84.7.34                          # relay01.ietf.org
       - 2602:f977:800:0:e276:63ff:fe66:3400  # relay01.ietf.org
@@ -167,6 +167,18 @@ rspamd:
       - 2603:1030:20c:f::a71                 # hermes egress (our own mail rescanned)
       - 166.84.6.31                          # mail2.ietf.org
       - 2602:f977:800:f7f6::1                # mail2.ietf.org
+  # Join-flood limits on email joins (<list>-join@ / <list>-subscribe@).
+  # action "" only logs JOIN_FLOOD_LIST / JOIN_FLOOD_DOMAIN; "soft reject" sends
+  # 4xx (the sender's MTA retries, so a batch only slows down); "reject" sends 5xx.
+  join_flood:
+    action: ""
+    message: "Too many subscription requests for this list; please try again later or subscribe on the web"
+    list:          # per list: 3 joins, then 3 an hour
+      burst: 3
+      rate: "3 / 1h"
+    list_domain:   # per list and sender domain: 3 joins, then 3 a day
+      burst: 3
+      rate: "3 / 1d"
   # Learn inbound spam scoring at least min_score (fuzzy matches not counted) into the
   # local fuzzy storage under its own flag; later copies of the campaign get FUZZY_AUTO.
   fuzzy_autolearn:
