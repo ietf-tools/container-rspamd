@@ -304,8 +304,11 @@ data:
       # (e.g. 41 Yahoo accounts to i-d-announce-join@ in 30 minutes). Real email
       # joins are rare: at most 4 an hour on any list in Nov 2026. The keys only
       # exist for -join/-subscribe recipients, so other mail never counts.
+      # nth(1), not first: on mail with no join recipient the regexp leaves an
+      # empty list, and first (fun.head) throws, which aborts RATELIMIT_CHECK
+      # for every bucket. nth returns nil, so the bucket is skipped.
       join_list {
-        selector = "rcpts:addr.lower.regexp('^[^@]+-(?:join|subscribe)@[^@]+$').first";
+        selector = "rcpts:addr.lower.regexp('^[^@]+-(?:join|subscribe)@[^@]+$').nth(1)";
         bucket = {
           burst = {{ .Values.rspamd.join_flood.list.burst }};
           rate = "{{ .Values.rspamd.join_flood.list.rate }}";
@@ -315,7 +318,7 @@ data:
         }
       }
       join_list_domain {
-        selector = "rcpts:addr.lower.regexp('^[^@]+-(?:join|subscribe)@[^@]+$').first;from:domain.lower";
+        selector = "rcpts:addr.lower.regexp('^[^@]+-(?:join|subscribe)@[^@]+$').nth(1);from:domain.lower";
         bucket = {
           burst = {{ .Values.rspamd.join_flood.list_domain.burst }};
           rate = "{{ .Values.rspamd.join_flood.list_domain.rate }}";
