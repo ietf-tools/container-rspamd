@@ -183,6 +183,9 @@ spec:
             - name: config
               mountPath: /etc/rspamd/local.d/abused_tlds.map
               subPath: abused_tlds.map
+            - name: config
+              mountPath: /etc/rspamd/lua.local.d/envfrom_null.lua
+              subPath: envfrom_null.lua
             {{- if .Values.rspamd.fuzzy_autolearn.enabled }}
             - name: config
               mountPath: /etc/rspamd/lua.local.d/fuzzy_autolearn.lua

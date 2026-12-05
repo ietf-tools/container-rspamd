@@ -47,8 +47,8 @@ data:
       rcpt = "/-bounces([+=@])/i";
       apply {
         # skip Bayes for these messages: no BAYES_* scoring, no autolearn
-        # LIST_SPRAY: a burst of DSNs is not a spray
-        symbols_disabled = ["BAYES_SPAM", "BAYES_HAM", "LIST_SPRAY"];
+        # LIST_SPRAY, SPRAY_UNKNOWN_SENDER: a burst of DSNs is not a spray
+        symbols_disabled = ["BAYES_SPAM", "BAYES_HAM", "LIST_SPRAY", "SPRAY_UNKNOWN_SENDER"];
         flags = ["no_stat"];
       }
     }
@@ -69,7 +69,7 @@ data:
       priority = medium;
       authenticated = yes;
       apply {
-        symbols_disabled = ["BAYES_SPAM", "BAYES_HAM", "LIST_SPRAY"];
+        symbols_disabled = ["BAYES_SPAM", "BAYES_HAM", "LIST_SPRAY", "SPRAY_UNKNOWN_SENDER"];
         flags = ["no_stat"];
       }
     }
@@ -237,6 +237,21 @@ data:
       end,
     })
 {{- end }}
+  envfrom_null.lua: |
+    -- ENVFROM_NULL: marker (score 0) for mail with an empty envelope sender
+    -- (MAIL FROM:<>). Every null sender shares one key in the spray_sender*
+    -- ratelimit buckets, so SPRAY_SENDER_DAY is set on nearly all of them;
+    -- SPRAY_UNKNOWN_SENDER needs this to leave DSNs alone.
+    rspamd_config:register_symbol({
+      name = "ENVFROM_NULL",
+      score = 0.0,
+      group = "local_spray",
+      description = "Envelope sender is empty (marker)",
+      callback = function(task)
+        local from = task:get_from("smtp")
+        return not (from and from[1] and from[1].addr and from[1].addr ~= "")
+      end,
+    })
   mx_check.conf: |
     enabled = true;
     exclude_ips = ["0.0.0.0/0", "::/0"];
@@ -450,6 +465,20 @@ data:
       score = {{ .Values.rspamd.list_spray.score }};
       policy = "leave";
       description = "List spray: rate-limited sender or IP with a spam signal";
+    }
+    # Spray from a sender we know nothing about: over the daily sender bucket
+    # with no spam signal at all, which LIST_SPRAY needs. Catches clean ESP
+    # bulk (htgxw.com via Mailgun, 55 role and list addresses at score 3) and
+    # one-message Bcc sprays. Participants are left alone because they are on
+    # the trusted list or JEV calls them ham; MAILLIST and BAYES_HAM keep out
+    # lists that staff aliases subscribe to; ENVFROM_NULL and BOUNCE keep out
+    # DSNs, which all share the null-sender bucket. !LIST_SPRAY: never both.
+    # Disabled for list_bounces and authenticated submissions in settings.conf.
+    SPRAY_UNKNOWN_SENDER {
+      expression = "SPRAY_SENDER_DAY & !ENVFROM_NULL & !TRUSTED_ENVELOPE_FROM_AUTH & !WHITELIST_SENDER_DOMAIN_AUTH & !JEV_HAM & !BAYES_HAM & !MAILLIST & !BOUNCE & !LIST_SPRAY";
+      score = {{ .Values.rspamd.list_spray.unknown_sender_score }};
+      policy = "leave";
+      description = "List spray: rate-limited sender that is not trusted and has no ham signal";
     }
     # Weights previously set in the web UI (rspamd_dynamic) for stock composites.
     FREEMAIL_REPLYTO_NEQ_FROM { score = 3.0; }
