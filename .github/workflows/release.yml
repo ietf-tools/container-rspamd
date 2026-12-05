@@ -36,7 +36,9 @@ jobs:
 
       - name: Check the chart version matches the tag
         run: |
-          version=$(helm show chart charts/rspamd | awk '$1 == "version:" { print $2 }')
+          # Top-level version only: awk on "version:" also matched the
+          # dependency's indented version line (valkey 0.9.2).
+          version=$(yq '.version' charts/rspamd/Chart.yaml)
           if [ "$version" != "$TAG" ]; then
             echo "::error::charts/rspamd/Chart.yaml has version '$version' but the release tag is '$TAG'. Bump the chart version and appVersion before releasing."
             exit 1
