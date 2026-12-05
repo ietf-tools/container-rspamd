@@ -154,6 +154,9 @@ rspamd:
   # shadow mode: the composite shows up in the logs but changes no verdict.
   list_spray:
     score: 0.0
+    # SPRAY_UNKNOWN_SENDER: over sender_day with no spam signal, from a sender
+    # that is not trusted and gets no ham verdict. 0.0 is shadow mode.
+    unknown_sender_score: 0.0
     sender:      # per envelope sender: 5 messages, then 2 an hour
       burst: 5
       rate: "2 / 1h"
