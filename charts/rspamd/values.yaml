@@ -186,6 +186,20 @@ rspamd:
     list_domain:   # per list and sender domain: 3 joins, then 3 a day
       burst: 3
       rate: "3 / 1d"
+  # Aliases that forward straight to people have no moderation, so mail marked as
+  # spam is still delivered. When enabled, unauthenticated mail scoring at least
+  # min_score (but not rejected) has its recipients that match any rcpt_regex taken
+  # off the envelope and is sent to address instead, with an X-Alias-Quarantine
+  # header naming them. Other recipients of the same message are left alone. Set
+  # address to a mailbox that exists before enabling: Postfix does not check
+  # recipients added by a milter. rcpt_regex is a list, or a single string.
+  alias_quarantine:
+    enabled: false
+    address: quarantine@mydomain.com
+    rcpt_regex:
+      - '/-alias@mydomain\.com$/i'
+      - '/^role@mydomain\.com$/i'
+    min_score: 6.0
   # Learn inbound spam scoring at least min_score (fuzzy matches not counted) into the
   # local fuzzy storage under its own flag; later copies of the campaign get FUZZY_AUTO.
   fuzzy_autolearn:

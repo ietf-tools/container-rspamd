@@ -237,6 +237,66 @@ data:
       end,
     })
 {{- end }}
+{{- if and .Values.rspamd.alias_quarantine.enabled .Values.rspamd.alias_quarantine.address }}
+  alias_quarantine.lua: |
+    -- ALIAS_QUARANTINE: aliases that forward straight to people have no moderation, so
+    -- add-header mail to them is forwarded marked as spam. For such mail, take the
+    -- matching recipients off the envelope (del_rcpt) and send the message to the
+    -- quarantine address instead (add_rcpt). Postfix matches del_rcpt on the original
+    -- recipient, so the addresses the alias expanded to are dropped too. Other recipients
+    -- of the same message are left alone. Rejected mail is never delivered, so it is skipped.
+    local rspamd_logger = require "rspamd_logger"
+    local rspamd_regexp = require "rspamd_regexp"
+    local lua_mime = require "lua_mime"
+
+    -- rcpt_regex is one regex or a list; a recipient matching any of them is quarantined.
+    local RCPT_RES = {}
+    for _, s in ipairs({
+    {{- $re := .Values.rspamd.alias_quarantine.rcpt_regex }}
+    {{- range (kindIs "slice" $re | ternary $re (list $re)) }}
+      [==[{{ . }}]==],
+    {{- end }}
+    }) do
+      local re = rspamd_regexp.create_cached(s)
+      if re then
+        table.insert(RCPT_RES, re)
+      else
+        rspamd_logger.errx(rspamd_config, "alias_quarantine: invalid rcpt_regex %s, ignored", s)
+      end
+    end
+    local QUARANTINE = {{ .Values.rspamd.alias_quarantine.address | quote }}
+    local MIN_SCORE = {{ .Values.rspamd.alias_quarantine.min_score }}
+
+    rspamd_config:register_symbol({
+      name = "ALIAS_QUARANTINE",
+      type = "idempotent",  -- runs once the final score and action are known
+      callback = function(task)
+        if task:get_user() then return end  -- authenticated submission
+        local action = task:get_metric_action("default")
+        if action == "reject" or action == "soft reject" then return end
+        local score = task:get_metric_score("default")[1] or 0
+        if score < MIN_SCORE then return end
+        local matched = {}
+        for _, rcpt in ipairs(task:get_recipients("smtp") or {}) do
+          if rcpt.addr then
+            for _, re in ipairs(RCPT_RES) do
+              if re:match(rcpt.addr) then
+                table.insert(matched, rcpt.addr)
+                break
+              end
+            end
+          end
+        end
+        if #matched == 0 then return end
+        task:set_milter_reply({ del_rcpt = matched, add_rcpt = { QUARANTINE } })
+        lua_mime.modify_headers(task, {
+          add = { ["X-Alias-Quarantine"] = { order = 1, value = table.concat(matched, ", ") } },
+        })
+        rspamd_logger.infox(task, "alias_quarantine: %s -> %s (action %s, score %s)",
+          table.concat(matched, ","), QUARANTINE, action, score)
+      end,
+    })
+{{- end }}
   envfrom_null.lua: |
     -- ENVFROM_NULL: marker (score 0) for mail with an empty envelope sender
     -- (MAIL FROM:<>). Every null sender shares one key in the spray_sender*

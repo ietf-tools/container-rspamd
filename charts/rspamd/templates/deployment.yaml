@@ -186,6 +186,11 @@ spec:
             - name: config
               mountPath: /etc/rspamd/lua.local.d/envfrom_null.lua
               subPath: envfrom_null.lua
+            {{- if and .Values.rspamd.alias_quarantine.enabled .Values.rspamd.alias_quarantine.address }}
+            - name: config
+              mountPath: /etc/rspamd/lua.local.d/alias_quarantine.lua
+              subPath: alias_quarantine.lua
+            {{- end }}
             {{- if .Values.rspamd.fuzzy_autolearn.enabled }}
             - name: config
               mountPath: /etc/rspamd/lua.local.d/fuzzy_autolearn.lua
