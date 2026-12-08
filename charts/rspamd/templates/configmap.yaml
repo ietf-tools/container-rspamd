@@ -330,6 +330,15 @@ data:
     ];
   neural.conf: |
     enabled = false;
+  rbl.conf: |
+    rbls {
+      # Mailspike lists no IPv6 addresses: IPv6 inbound scans got a MAILSPIKE
+      # result. Knot Resolver also answers SERVFAIL for every IPv6 name under
+      # rep.mailspike.net. Look up IPv4 only.
+      mailspike {
+        ipv6 = false;
+      }
+    }
   ratelimit.conf: |
     # List-spray detection. Each bucket counts messages (not recipients) per key
     # and, when it overflows, inserts a symbol instead of soft-rejecting. The
