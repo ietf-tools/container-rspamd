@@ -127,6 +127,9 @@ spec:
               mountPath: /etc/rspamd/local.d/force_actions.conf
               subPath: force_actions.conf
             - name: config
+              mountPath: /etc/rspamd/local.d/rbl.conf
+              subPath: rbl.conf
+            - name: config
               mountPath: /etc/rspamd/local.d/ratelimit.conf
               subPath: ratelimit.conf
             - name: config
