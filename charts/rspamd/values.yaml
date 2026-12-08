@@ -123,6 +123,9 @@ dnsPolicy: ""
 
 dnsConfig: {}
 
+# Used to give rspamd the full name of the valkey service (see redis.conf).
+clusterDomain: cluster.local
+
 nodeSelector: {}
 
 tolerations: []

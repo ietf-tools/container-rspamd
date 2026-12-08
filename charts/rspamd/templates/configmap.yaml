@@ -712,10 +712,16 @@ data:
     log_usec = {{ .Values.rspamd.logging.log_usec }};
     debug_modules = {{ .Values.rspamd.logging.debug_modules | toJson }};
 {{- if .Values.valkey.enabled }}
+{{- /* Full service name, not the short one. rspamd resolves Redis servers once
+       with the system resolver (search domains) while loading its config; if
+       that fails, its async retry uses rspamd's own resolver, which doesn't
+       apply search domains, so a short name never resolves and every Redis
+       module stays down until a restart. */}}
+{{- $valkey := printf "%s-valkey.%s.svc.%s:6379" .Release.Name .Release.Namespace .Values.clusterDomain }}
   redis.conf: |
-    servers = "{{ .Release.Name }}-valkey:6379";
+    servers = "{{ $valkey }}";
   history_redis.conf: |
-    servers = "{{ .Release.Name }}-valkey:6379";
+    servers = "{{ $valkey }}";
     key_prefix = {{ .Values.rspamd.historyRedis.keyPrefix | quote }};
     nrows = {{ .Values.rspamd.historyRedis.nrows }};
     compress = {{ .Values.rspamd.historyRedis.compress }};
