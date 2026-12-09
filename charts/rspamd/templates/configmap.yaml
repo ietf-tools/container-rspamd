@@ -478,6 +478,14 @@ data:
         expression = "R_SPF_SOFTFAIL & SPF_STRICT_DOMAIN";
         message = "SPF softfail not accepted for this sender domain";
       }
+{{- if .Values.rspamd.script_attachment.action }}
+      # Script or executable attachment (SCRIPT_ATTACHMENT in composites.conf).
+      SCRIPT_ATTACHMENT_REJECT {
+        action = "{{ .Values.rspamd.script_attachment.action }}";
+        expression = "SCRIPT_ATTACHMENT";
+        message = "{{ .Values.rspamd.script_attachment.message }}";
+      }
+{{- end }}
 {{- if .Values.rspamd.join_flood.action }}
       # Too many email joins to one list (ratelimit.conf join_* buckets).
       JOIN_FLOOD {
@@ -545,6 +553,27 @@ data:
       score = {{ .Values.rspamd.list_spray.unknown_sender_score }};
       policy = "leave";
       description = "List spray: rate-limited sender that is not trusted and has no ham signal";
+    }
+    # Script or executable attachment, including files inside archives: a RAR with a
+    # .js inside (MISIDENTIFIED_RAR + MIME_BAD_EXTENSION "js") scored ~12 on attachment
+    # symbols alone and reached people through aliases. Scores 0; force_actions.conf
+    # acts on it when script_attachment.action is set. Trusted, whitelisted and
+    # JEV-ham senders are exempt. The option match must be a regex: in a composite,
+    # SYMBOL[a,b] only matches when the symbol has every listed option (tested on 4.2.3).
+    SCRIPT_ATTACHMENT {
+      expression = "MIME_BAD_EXTENSION[/^({{ join "|" .Values.rspamd.script_attachment.extensions }})$/i] & !TRUSTED_ENVELOPE_FROM_AUTH & !WHITELIST_SENDER_DOMAIN_AUTH{{ if .Values.rspamd.jevEnabled }} & !JEV_HAM{{ end }}";
+      score = 0.0;
+      policy = "leave";
+      description = "Script or executable attachment from an untrusted sender";
+    }
+    # Null-sender phishing from cloud hosts: HELO is a bad IP, the host is on Spamhaus
+    # CSS, and it is not a recognised bounce. Three runs of the same message on
+    # 2026-12-09 (78 copies) scored 13.99 on exactly these plus formatting symbols.
+    NULL_SENDER_BAD_HELO_CSS {
+      expression = "ENVFROM_NULL & HFILTER_HELO_BADIP & RBL_SPAMHAUS_CSS & !BOUNCE";
+      score = {{ .Values.rspamd.null_sender_bad_helo_score }};
+      policy = "leave";
+      description = "Null sender, bad HELO IP and Spamhaus CSS, not a bounce";
     }
     # Weights previously set in the web UI (rspamd_dynamic) for stock composites.
     FREEMAIL_REPLYTO_NEQ_FROM { score = 3.0; }
