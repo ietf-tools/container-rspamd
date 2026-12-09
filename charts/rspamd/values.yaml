@@ -189,6 +189,20 @@ rspamd:
     list_domain:   # per list and sender domain: 3 joins, then 3 a day
       burst: 3
       rate: "3 / 1d"
+  # Attachments (or files inside archives) with a script or executable extension:
+  # SCRIPT_ATTACHMENT is MIME_BAD_EXTENSION with one of these extensions, on mail
+  # from a sender that is not trusted or whitelisted and that JEV does not call ham.
+  # action "" only logs SCRIPT_ATTACHMENT (it scores 0); "reject" refuses the mail.
+  # Leave out "com" and "pif": attachment names like "example.com" match them.
+  script_attachment:
+    action: ""
+    message: "Attachments containing scripts or executables are not accepted"
+    extensions: [js, jse, vbs, vbe, wsf, wsh, hta, exe, scr, bat, cmd, msi, lnk, cpl, jar, ps1]
+  # Null-sender mail from a host whose HELO is a bare or bogus IP and that Spamhaus
+  # CSS lists, and that is not a recognised bounce (NULL_SENDER_BAD_HELO_CSS).
+  # Phishing sent this way from cloud hosts scores just under the reject line.
+  # 0.0 is shadow mode: the composite shows up in the logs but changes no verdict.
+  null_sender_bad_helo_score: 0.0
   # Aliases that forward straight to people have no moderation, so mail marked as
   # spam is still delivered. When enabled, unauthenticated mail scoring at least
   # min_score (but not rejected) has its recipients that match any rcpt_regex taken
