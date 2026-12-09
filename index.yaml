@@ -2,6 +2,21 @@ apiVersion: v1
 entries:
   rspamd:
   - apiVersion: v2
+    appVersion: 2.7.0
+    created: "2026-12-09T21:16:13.86199956Z"
+    dependencies:
+    - condition: valkey.enabled
+      name: valkey
+      repository: https://valkey.io/valkey-helm/
+      version: 0.9.2
+    description: IETF rspamd deployment for kubernetes
+    digest: 3acca40aecacbb48db3063cf328fbfcb969cc4ab28e450a2efd21ae13e24b644
+    name: rspamd
+    type: application
+    urls:
+    - https://github.com/ietf-tools/container-rspamd/releases/download/2.7.0/rspamd-2.7.0.tgz
+    version: 2.7.0
+  - apiVersion: v2
     appVersion: 2.6.2
     created: "2026-12-08T01:36:06.080628253Z"
     dependencies:
@@ -451,4 +466,4 @@ entries:
     urls:
     - https://github.com/ietf-tools/container-rspamd/releases/download/1.0.0/rspamd-1.0.0.tgz
     version: 1.0.0
-generated: "2026-12-08T01:36:06.078026828Z"
+generated: "2026-12-09T21:16:13.859112111Z"
