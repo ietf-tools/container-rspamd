@@ -209,8 +209,9 @@ spec:
             {{- end }}
             - name: logs
               mountPath: /var/log/rspamd
-      {{- if .Values.filebeat.enabled }}
+      {{- if or (include "rspamd.filebeatOn" .) .Values.vector.enabled }}
       initContainers:
+      {{- if include "rspamd.filebeatOn" . }}
       # one filebeat per destination, so each one gets every log line
       {{- range $d := (include "rspamd.filebeatDestinations" . | fromYaml).destinations }}
       - name: filebeat-{{ $d.name }}
@@ -246,6 +247,45 @@ spec:
           {{- end }}
       {{- end }}
       {{- end }}
+      {{- if .Values.vector.enabled }}
+      # one vector for every destination: each has its own disk buffer
+      - name: vector
+        image: "{{ .Values.vector.image.repository }}:{{ .Values.vector.image.tag }}"
+        imagePullPolicy: {{ .Values.vector.image.pullPolicy }}
+        restartPolicy: Always
+        args:
+          - --config
+          - /etc/vector/vector.yaml
+        {{- with .Values.vector.resources }}
+        resources:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        volumeMounts:
+          - name: logs
+            mountPath: /var/log/rspamd
+            readOnly: true
+          # checkpoints and disk buffers
+          - name: vector-data
+            mountPath: /var/lib/vector
+          - name: vector-config
+            mountPath: /etc/vector/vector.yaml
+            subPath: vector.yaml
+            readOnly: true
+          {{- range $d := (include "rspamd.vectorDestinations" . | fromYaml).destinations }}
+          {{- if and $d.ssl.enabled $d.ssl.ca }}
+          - name: vector-config
+            mountPath: /etc/vector/ca/{{ $d.name }}.pem
+            subPath: {{ $d.name }}-ca.pem
+            readOnly: true
+          {{- end }}
+          {{- if $d.ssl.existingSecret }}
+          - name: vector-{{ $d.name }}-tls
+            mountPath: /etc/vector/tls/{{ $d.name }}
+            readOnly: true
+          {{- end }}
+          {{- end }}
+      {{- end }}
+      {{- end }}
       volumes:
         - name: data
           {{- if .Values.persistence.enabled }}
@@ -259,7 +299,30 @@ spec:
             name: {{include "rspamd.fullname" .}}
         - name: logs
           emptyDir: {}
-        {{- if .Values.filebeat.enabled }}
+        {{- if .Values.vector.enabled }}
+        - name: vector-config
+          configMap:
+            name: {{ include "rspamd.fullname" . }}-vector-config
+            defaultMode: 0444
+        - name: vector-data
+          emptyDir: {}
+        {{- range $d := (include "rspamd.vectorDestinations" . | fromYaml).destinations }}
+        {{- if $d.ssl.existingSecret }}
+        # the mTLS client certificate and key; group-readable for a pod
+        # that runs as a non-root user with an fsGroup
+        - name: vector-{{ $d.name }}-tls
+          secret:
+            secretName: {{ $d.ssl.existingSecret }}
+            defaultMode: 0440
+            items:
+              - key: tls.crt
+                path: tls.crt
+              - key: tls.key
+                path: tls.key
+        {{- end }}
+        {{- end }}
+        {{- end }}
+        {{- if include "rspamd.filebeatOn" . }}
         - name: filebeat-config
           configMap:
             name: {{ include "rspamd.fullname" . }}-filebeat-config
