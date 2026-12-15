@@ -478,12 +478,7 @@ data:
         message = "SPF softfail not accepted for this sender domain";
       }
 {{- if .Values.rspamd.script_attachment.action }}
-      # Script or executable attachment (SCRIPT_ATTACHMENT in composites.conf).
-      SCRIPT_ATTACHMENT_REJECT {
-        action = "{{ .Values.rspamd.script_attachment.action }}";
-        expression = "SCRIPT_ATTACHMENT";
-        message = "{{ .Values.rspamd.script_attachment.message }}";
-      }
+{{- fail "rspamd.script_attachment.action was removed in chart 2.11.0: it never fired. Set rspamd.script_attachment.score (e.g. 20.0) instead." }}
 {{- end }}
 {{- if .Values.rspamd.join_flood.action }}
       # Too many email joins to one list (ratelimit.conf join_* buckets).
@@ -555,13 +550,16 @@ data:
     }
     # Script or executable attachment, including files inside archives: a RAR with a
     # .js inside (MISIDENTIFIED_RAR + MIME_BAD_EXTENSION "js") scored ~12 on attachment
-    # symbols alone and reached people through aliases. Scores 0; force_actions.conf
-    # acts on it when script_attachment.action is set. Trusted, whitelisted and
-    # JEV-ham senders are exempt. The option match must be a regex: in a composite,
-    # SYMBOL[a,b] only matches when the symbol has every listed option (tested on 4.2.3).
+    # symbols alone and reached people through aliases. Score from
+    # script_attachment.score. Trusted, whitelisted and JEV-ham senders are exempt.
+    # The option match must be a regex: in a composite, SYMBOL[a,b] only matches when
+    # the symbol has every listed option (tested on 4.2.3).
+    # This is a score, not a force_actions rule: JEV is a postfilter, and a composite
+    # with a postfilter atom is only resolved after all postfilters, so a force_actions
+    # rule on it never fires (tested on 4.2.3). A score is added in time for the action.
     SCRIPT_ATTACHMENT {
       expression = "MIME_BAD_EXTENSION[/^({{ join "|" .Values.rspamd.script_attachment.extensions }})$/i] & !TRUSTED_ENVELOPE_FROM_AUTH & !WHITELIST_SENDER_DOMAIN_AUTH{{ if .Values.rspamd.jevEnabled }} & !JEV_HAM{{ end }}";
-      score = 0.0;
+      score = {{ .Values.rspamd.script_attachment.score }};
       policy = "leave";
       description = "Script or executable attachment from an untrusted sender";
     }
