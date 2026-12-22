@@ -31,6 +31,8 @@ local settings = {
   max_attachments = 8,
   confidence_threshold = 0.9,
   probability_threshold = 0.9,
+  -- p(spam) + p(phishing) at or above this on an uncertain answer adds JEV_LIKELY_SPAM.
+  likely_spam_threshold = 0.8,
 }
 local opts = rspamd_config:get_all_opt(N) or {}
 for key, value in pairs(opts) do
@@ -52,7 +54,8 @@ local function fraction(value)
   return finite(value) and value >= 0 and value <= 1
 end
 
-for _, name in ipairs({'sample_rate', 'confidence_threshold', 'probability_threshold'}) do
+for _, name in ipairs({'sample_rate', 'confidence_threshold', 'probability_threshold',
+    'likely_spam_threshold'}) do
   if not fraction(settings[name]) then error('jev: invalid ' .. name) end
 end
 for _, name in ipairs({'timeout', 'requests_per_second', 'cooldown'}) do
@@ -354,13 +357,20 @@ local function parse_reply(body)
     local value = reply.usage[key]
     if not finite(value) or value < 0 or value % 1 ~= 0 then return nil, 'invalid_usage' end
   end
+  local decision = chosen >= settings.probability_threshold
+      and answer.confidence >= settings.confidence_threshold and answer.choice or 'uncertain'
+  -- Spam and phishing together: the answer is often split between the two, which keeps
+  -- either one under probability_threshold. The epsilon absorbs float error in the sum.
+  local unwanted = answer.probabilities.spam + answer.probabilities.phishing
   return {
     model = reply.model,
     choice = answer.choice,
     probabilities = answer.probabilities,
     confidence = answer.confidence,
-    decision = chosen >= settings.probability_threshold
-        and answer.confidence >= settings.confidence_threshold and answer.choice or 'uncertain',
+    decision = decision,
+    likely_spam = decision == 'uncertain'
+        and unwanted + 0.000001 >= settings.likely_spam_threshold,
+    unwanted_probability = unwanted,
     input_tokens = reply.usage.input_tokens,
     output_tokens = reply.usage.output_tokens,
   }
@@ -404,6 +414,7 @@ local function check(task)
     any_recipient_domain = any_domain,
     probability_threshold = settings.probability_threshold,
     confidence_threshold = settings.confidence_threshold,
+    likely_spam_threshold = settings.likely_spam_threshold,
     status = 'pending',
   }
   task:cache_set('jev_eval', record)
@@ -478,6 +489,11 @@ local function check(task)
       -- Weight 1 applies the symbol score: 0 by default, overridable in groups.conf.
       task:insert_result('JEV_' .. result.decision:upper(), 1.0,
           string.format('p=%.6f;confidence=%.6f', result.probabilities[result.choice], result.confidence))
+      -- Added next to JEV_UNCERTAIN, never next to a confident verdict.
+      if result.likely_spam then
+        task:insert_result('JEV_LIKELY_SPAM', 1.0,
+            string.format('p=%.6f', result.unwanted_probability))
+      end
     end
   end
   local scheduled = http.request({
@@ -581,7 +597,7 @@ local id = rspamd_config:register_symbol({
   augmentations = {string.format('timeout=%f', settings.timeout)},
 })
 if settings.require_gpt then rspamd_config:register_dependency('JEV_CHECK', 'GPT_CHECK') end
-for _, name in ipairs({'HAM', 'SPAM', 'PHISHING', 'UNCERTAIN', 'ERROR'}) do
+for _, name in ipairs({'HAM', 'SPAM', 'PHISHING', 'UNCERTAIN', 'LIKELY_SPAM', 'ERROR'}) do
   rspamd_config:register_symbol({
     name = 'JEV_' .. name, type = 'virtual', parent = id,
     score = 0.0, flags = 'nostat', group = 'jev',
