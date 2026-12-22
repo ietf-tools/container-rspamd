@@ -39,6 +39,8 @@ data:
     # Only changes observation labels; never changes scores or actions.
     probability_threshold = {{ .Values.rspamd.jevProbabilityThreshold }};
     confidence_threshold = {{ .Values.rspamd.jevConfidenceThreshold }};
+    # Adds JEV_LIKELY_SPAM (0 points) to uncertain answers with p(spam) + p(phishing) this high.
+    likely_spam_threshold = {{ .Values.rspamd.jevLikelySpamThreshold }};
 {{- end }}
   settings.conf: |
     list_bounces {
@@ -48,7 +50,8 @@ data:
       apply {
         # skip Bayes for these messages: no BAYES_* scoring, no autolearn
         # LIST_SPRAY, SPRAY_UNKNOWN_SENDER: a burst of DSNs is not a spray
-        symbols_disabled = ["BAYES_SPAM", "BAYES_HAM", "LIST_SPRAY", "SPRAY_UNKNOWN_SENDER"];
+        # JEV_*_UNKNOWN_SENDER: bounces quote other people's mail
+        symbols_disabled = ["BAYES_SPAM", "BAYES_HAM", "LIST_SPRAY", "SPRAY_UNKNOWN_SENDER", "JEV_SPAM_UNKNOWN_SENDER", "JEV_LIKELY_SPAM_UNKNOWN_SENDER"];
         flags = ["no_stat"];
       }
     }
@@ -68,7 +71,7 @@ data:
       priority = medium;
       authenticated = yes;
       apply {
-        symbols_disabled = ["BAYES_SPAM", "BAYES_HAM", "LIST_SPRAY", "SPRAY_UNKNOWN_SENDER", "SPOOF_REPLYTO"];
+        symbols_disabled = ["BAYES_SPAM", "BAYES_HAM", "LIST_SPRAY", "SPRAY_UNKNOWN_SENDER", "JEV_SPAM_UNKNOWN_SENDER", "JEV_LIKELY_SPAM_UNKNOWN_SENDER", "SPOOF_REPLYTO"];
         flags = ["no_stat"];
       }
     }
@@ -588,6 +591,24 @@ data:
       policy = "leave";
       description = "BAD_REP_POLICIES on mail JEV calls ham";
     }
+    # More weight for JEV's verdict when nothing vouches for the sender. Pitches sent
+    # from Gmail or Outlook have little else against them, so JEV_SPAM (3.0) alone left
+    # them under add_header. Trusted and whitelisted senders, list mail, list commands
+    # and bounces keep the plain JEV weights.
+    JEV_SPAM_UNKNOWN_SENDER {
+      expression = "JEV_SPAM & !TRUSTED_ENVELOPE_FROM_AUTH & !WHITELIST_SENDER_DOMAIN_AUTH & !MAILLIST & !LIST_COMMAND_RCPT & !ENVFROM_NULL & !BOUNCE";
+      score = {{ .Values.rspamd.jev_unknown_sender.spam_score }};
+      policy = "leave";
+      description = "JEV says spam and nothing vouches for the sender";
+    }
+    # The same for mail JEV leans towards calling spam without being sure (otherwise
+    # JEV_UNCERTAIN, 0 points). A weaker signal, so any BAYES_HAM also turns it off.
+    JEV_LIKELY_SPAM_UNKNOWN_SENDER {
+      expression = "JEV_LIKELY_SPAM & !BAYES_HAM & !TRUSTED_ENVELOPE_FROM_AUTH & !WHITELIST_SENDER_DOMAIN_AUTH & !MAILLIST & !LIST_COMMAND_RCPT & !ENVFROM_NULL & !BOUNCE";
+      score = {{ .Values.rspamd.jev_unknown_sender.likely_spam_score }};
+      policy = "leave";
+      description = "JEV leans towards spam and nothing vouches for the sender";
+    }
 {{- end }}
   groups.conf: |
     # Symbol weights. These used to be set in the controller web UI, which
@@ -677,7 +698,8 @@ data:
       symbols {
         "JEV_PHISHING" { weight = 4.0; }
         "JEV_SPAM"     { weight = 3.0; }
-        # JEV_HAM and JEV_UNCERTAIN stay at 0
+        # JEV_HAM, JEV_UNCERTAIN and JEV_LIKELY_SPAM stay at 0; the last one is
+        # scored only through the JEV_LIKELY_SPAM_UNKNOWN_SENDER composite.
       }
     }
 {{- end }}
