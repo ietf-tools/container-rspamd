@@ -659,6 +659,7 @@ data:
         "R_UNDISC_RCPT" { weight = 5.0; }
         "SUSPICIOUS_RECIPS" { weight = 0.5; }
         "ONCE_RECEIVED_STRICT" { weight = 2.0; }
+        "REPLYTO_EQ_TO_ADDR" { weight = {{ .Values.rspamd.replyto_eq_to_addr_score }}; }
       }
     }
     group "html" {
