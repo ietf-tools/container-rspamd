@@ -164,6 +164,8 @@ rspamd:
     - mydomain.com
   # Score for an empty Subject (not applied to list command addresses).
   empty_subject_score: 4.0
+  # Score when Reply-To is the same address as To (REPLYTO_EQ_TO_ADDR, stock 5.0).
+  replyto_eq_to_addr_score: 2.0
   # Added to BAD_REP_POLICIES (3.0) when JEV says ham, so authenticated mail
   # that JEV calls ham scores the stock 0.1 instead. 0.0 turns it off.
   # Only rendered when jevEnabled.
