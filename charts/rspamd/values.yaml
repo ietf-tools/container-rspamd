@@ -89,14 +89,26 @@ resources: {}
   #   memory: 128Mi
 
 # This is to setup the liveness and readiness probes more information can be found here: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
-#livenessProbe:
-#  httpGet:
-#    path: /
-#    port: http
-#readinessProbe:
-#  httpGet:
-#    path: /
-#    port: http
+# Ready when the proxy worker answers a milter handshake and the scan worker
+# answers /ping. Valkey, DNS and the rspamd.com maps are not checked: rspamd
+# still scans without them.
+readinessProbe:
+  exec:
+    command: ["milter-health.sh", "11332", "3", "11333"]
+  initialDelaySeconds: 5
+  periodSeconds: 10
+  timeoutSeconds: 10
+  failureThreshold: 3
+
+# The same check, but slow to act: it restarts the container only after about
+# five minutes without an answer. Set to null to turn a probe off.
+livenessProbe:
+  exec:
+    command: ["milter-health.sh", "11332", "3", "11333"]
+  initialDelaySeconds: 60
+  periodSeconds: 30
+  timeoutSeconds: 10
+  failureThreshold: 10
 
 # This section is for setting up autoscaling more information can be found here: https://kubernetes.io/docs/concepts/workloads/autoscaling/
 autoscaling:
