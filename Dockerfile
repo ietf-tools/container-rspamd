@@ -10,7 +10,8 @@ RUN apt-get update \
 
 COPY plugins.d /etc/rspamd/plugins.d
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+COPY milter-health.sh /usr/local/bin/milter-health.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh /usr/local/bin/milter-health.sh
 
 # The entrypoint writes override.d/logging.inc to point rspamd at a file when
 # file logging is requested; make the dir writable by the runtime UID.
